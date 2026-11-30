@@ -50,7 +50,7 @@
 
 ### §1-2. 비정량 신호 산출 규칙 (v3.3 신설, 2026-11-30)
 
-§1 표의 임계값은 그대로 두고, 「역사 백분위」·「역사 평균 +1σ」를 계산 가능한 규칙으로 고정한다. 판정은 `engine/nonquant_compute.py`가 일간 산출 직전에 하며(§2-⑤), 주간 브리핑은 값을 읽어 `state/nonquant_observed.json`에 남길 뿐 판정하지 않는다. 자동 실행 환경에서 multpl·GuruFocus·FINRA 코드 접근이 막혀 있어(2026-11-30 실측) 값 읽기만 주간 브리핑(Exa 본문 읽기)이 맡는다.
+§1 표의 임계값은 그대로 두고, 「역사 백분위」·「역사 평균 +1σ」를 계산 가능한 규칙으로 고정한다. 판정은 `engine/nonquant_compute.py`가 일간 산출 직전에 한다(§2-⑤). 관측값은 `state/nonquant_observed.json`에 남는다. 자동 실행 환경에서 multpl·GuruFocus·FINRA 직접 접근이 막혀 있어(2026-11-30 실측) 값은 자동 실행이 Exa 본문 읽기 API로 읽는다(`engine/nonquant_fetch.py`, 저장소 비밀값 `EXA_API_KEY`). 키가 없거나 읽기에 실패하면 사람이 `engine/nonquant_observe.py`로 남긴 관측값을 쓴다.
 
 | 신호 | 판정 값 | 기준 분포·임계 | 기준 파일 |
 |---|---|---|---|
