@@ -2,10 +2,11 @@
 Master Strategist 체계의 Sentinel 8신호 자동 산출 저장소.
 
 - `engine/` 계산 엔진(v1.4, 판정 로직 무변경)·픽스처·실행기
-- `state/latest.json` 최신 판정 (주간 브리핑의 유일한 입력) · `state/history.csv` 일자별 판정 누적 · `state/nonquant.json` 비정량 5신호(사람이 갱신)
+- `state/latest.json` 최신 판정 (주간 브리핑의 유일한 입력) · `state/history.csv` 일자별 판정 누적 · `state/nonquant.json` 비정량 신호 판정(S1·S2·S3은 `engine/nonquant_compute.py`가 코드 판정, S5·미결은 사람이 PR로 갱신) · `state/nonquant_observed.json` 주간 브리핑이 읽어 남긴 관측값
+- `ssot/ref/` 비정량 판정용 기준 분포(CAPE 월간, FINRA 신용잔고) · `engine/weekly_view.py` 주간 브리핑용 표 생성(읽기 전용) · `briefings/weekly/` 주간 브리핑 보관
 - `cache/` 시계열 방어선(1차 취득 성공 시 자동 갱신)
 - `ssot/SSOT.md` 임계표 정본
-- 매일 05:30 KST 자동 실행. 카운트 변동·신규 이탈·판정유보·소스 열화·분기 만료 D-3 이면 Issue 생성(메일 통지)
+- 매일 05:30 KST 자동 실행(관측값이 올라오면 즉시 1회 추가 실행). 카운트 변동·신규 이탈·판정유보·소스 열화·분기 만료 D-3 이면 Issue 생성(메일 통지)
 
 ## 초기 설정 (상세는 SENTINEL_사용자조치안내 문서)
 1. 저장소는 Public 으로 만든다 → 주간 브리핑이 `https://raw.githubusercontent.com/<아이디>/sentinel/main/state/latest.json` 을 토큰 없이 읽는다
