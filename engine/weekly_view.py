@@ -31,11 +31,20 @@ def load(args):
     if args.url:
         t = int(time.time())
         rd = lambda n: urllib.request.urlopen(f"{args.url}/{n}?t={t}", timeout=20).read().decode("utf-8")
-        return json.loads(rd("latest.json")), rd("history.csv")
+        try:
+            fs = json.loads(rd("nonquant_fetch_status.json"))
+        except Exception:
+            fs = None
+        return json.loads(rd("latest.json")), rd("history.csv"), fs
     with open(os.path.join(args.state, "latest.json"), encoding="utf-8") as f:
         lj = json.load(f)
+    try:
+        with open(os.path.join(args.state, "nonquant_fetch_status.json"), encoding="utf-8") as f:
+            fs = json.load(f)
+    except Exception:
+        fs = None
     with open(os.path.join(args.state, "history.csv"), encoding="utf-8") as f:
-        return lj, f.read()
+        return lj, f.read(), fs
 
 
 def history_by_date(text):
@@ -94,7 +103,7 @@ def main():
     ap.add_argument("--url")
     ap.add_argument("--today")
     a = ap.parse_args()
-    lj, htxt = load(a)
+    lj, htxt, fs = load(a)
     h = history_by_date(htxt)
     today = a.today or date.today().isoformat()
     sig = lj.get("signals", {})
@@ -162,6 +171,18 @@ def main():
             warns.append(f"{k} 판정유보(직전 확정 승계): {s.get('reason', '')[:60]}")
         if s.get("tier") and s["tier"] != "1차":
             warns.append(f"{k} 1차 취득 실패, {s['tier']} 사용")
+
+    # ── 비정량 자동 읽기 상태 ────────────────────────────
+    if fs is None:
+        warns.append("비정량 자동 읽기 기록 없음(자동 읽기 미설정 또는 미실행)")
+    else:
+        age = (date.fromisoformat(today) - date.fromisoformat(fs["at"])).days
+        if age > 3:
+            warns.append(f"비정량 자동 읽기 마지막 실행 {fs['at']}({age}일 전)")
+        if fs.get("missing"):
+            warns.append(f"비정량 자동 읽기 실패: {', '.join(fs['missing'])}")
+        if fs.get("rejected"):
+            warns.append(f"비정량 관측값 거부(사람 확인 필요): {fs['rejected'][:120]}")
 
     # ── 감시 후보 ────────────────────────────────────────
     watch = []

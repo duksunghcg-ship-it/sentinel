@@ -1,3 +1,3 @@
-# 주간 브리핑 보관
+# 주간 브리핑 표 스냅숏
 
-예정 작업 「Weekly Briefing」이 매주 발행본을 `YYYY-MM-DD.md`로 커밋한다. 다음 주 브리핑은 가장 최근 파일의 「다음 주 감시」를 읽어 결과를 대조한다.
+일요일 자동 실행이 `engine/weekly_view.py` 출력을 `YYYY-MM-DD.txt`로 남긴다. 예약 작업 「Weekly Briefing」은 저장소에 쓰지 않고, 7일 전 스냅숏을 읽어 전주 대조에 쓴다.
