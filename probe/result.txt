@@ -1,7 +1,0 @@
-## multpl FAIL URLError <urlopen error [Errno 111] Connection refused>
-## guru FAIL HTTPError HTTP Error 403: Forbidden
-## finra FAIL HTTPError HTTP Error 403: Forbidden
-## ren 200 len=243293
-[SPAC IPOs] gs"><img src="/images/bar-chart.png" alt="Go to Filing Activity chart."></a> </td> </tr> <tr> <td class="tdstats" scope="row"><a href="Stats/Industry">Industry Breakdown</a></td> <td>There have been 158 SPAC IPOs, the most in any sector. <a href="Stats/Industry">Get Chart</a></td> <td><a href="Stats/Industry"><img src="/images/pie-chart.png" alt="Go to Industry Breakdown chart."></a></td> </tr> </tbody> </table> </div> </div> <div
-[There have been]  class="a-center">(IPOs &ge; $50mm Market Cap)</th> </tr> <tr> <td class="tdstats" scope="row"> <a href="Stats/Pricings">Pricing Activity</a> </td> <td> There have been <strong>124</strong> IPOs priced this year, a <span class=red>-36.1%</span> change from last year. <a href="Stats/Pricings">Get Chart</a> </td> <td> <a href="Stats/Pricings"> <img src="/i
-[There have been] oceeds Raised chart."> </a> </td> </tr> <tr> <td class="tdstats" scope="row"> <a href="Stats/Filings">Filing Activity</a> </td> <td>There have been <strong>223</strong> IPOs filed this year, a <span class=red>-6.7%</span> change from last year. <a href="Stats/Filings">Get Chart</a></td> <td> <a href="Stats/Filings"><img src="/images/bar-chart.png" alt="Go to Filing Activity chart.">
