@@ -13,31 +13,48 @@
     "S7": false,
     "S8": false
   },
-  "nonquant_as_of": "2026-10-14",
+  "nonquant_as_of": "2026-11-30",
   "nonquant": {
     "S1": {
       "state": "active",
-      "value": 41.84,
-      "as_of": "2026-10-13",
+      "value": 38.21,
+      "as_of": "2026-11-23",
       "source": "multpl.com",
-      "note": "CAPE >80%ile. 2026-10-14 갱신(multpl 10/13 종가 기준)",
-      "threshold": "CAPE 역사 백분위 >80%ile (현 41.84는 직전 41.41(약 97%ile)보다 높음, 역사 최고 44.19)"
+      "note": "코드 판정 2026-11-30",
+      "threshold": "CAPE 역사 백분위 >80%ile (현 41.84는 직전 41.41(약 97%ile)보다 높음, 역사 최고 44.19)",
+      "stale": false,
+      "cut": 23.06,
+      "pct_rank": 97.7,
+      "headroom_pct": 39.6,
+      "method": "월간 1751개월 분포 80백분위 23.06 대비(현재 97.7백분위)",
+      "judged_at": "2026-11-30T12:01:48+00:00"
     },
     "S2": {
       "state": "active",
-      "value": 238.1,
-      "as_of": "2026-10-13",
+      "value": 220.5,
+      "as_of": "2026-11-27",
       "source": "GuruFocus",
-      "note": "US Buffett >150%. 2026-10-14 갱신(GuruFocus 시장 밸류에이션 페이지). KR 버핏지표는 SP §9 참고치(카운트 미산입)",
-      "threshold": "US >150% (KR 분리, 카운트 미산입)"
+      "note": "코드 판정 2026-11-30. KR 버핏지표는 참고치(카운트 미산입)",
+      "threshold": "US >150% (KR 분리, 카운트 미산입)",
+      "stale": false,
+      "cut": 150,
+      "headroom_pct": 32.0,
+      "method": "고정 임계 150% 대비",
+      "judged_at": "2026-11-30T12:01:48+00:00"
     },
     "S3": {
       "state": "active",
-      "value": 1.454,
-      "as_of": "2026-08",
+      "value": 1.448,
+      "as_of": "2026-10",
       "source": "FINRA",
-      "note": "Margin Debt 1.454조 USD(8월분, 7월 1.417 대비 +2.6%, 6월 최고 1.502 하회). 2026-10-14 갱신. GDP 대비 σ 재산출은 미실시하고 직전 판정을 승계함",
-      "threshold": "Margin Debt 장기평균 +1σ 초과"
+      "note": "코드 판정 2026-11-30. 값은 조 달러, 판정은 GDP 대비 비율",
+      "threshold": "Margin Debt 장기평균 +1σ 초과",
+      "ratio": 4.382,
+      "cut": 3.066,
+      "stale": false,
+      "headroom_pct": 30.0,
+      "method": "GDP 대비 4.38%, 기준 평균+1σ 3.07%(1997-01~2026-10 358개월)",
+      "judged_at": "2026-11-30T12:01:48+00:00"
     },
     "S5": {
       "state": "active",
@@ -45,7 +62,8 @@
       "as_of": "2026-09-30",
       "source": "Renaissance",
       "note": "3Q26 분기 건수 = IPO 30 + SPAC 35 (Renaissance 3Q26 US Review, 2026-10-01). 직전 값 106은 연초 이후 누적 건수로 임계(분기 건수)와 단위가 달랐음. 활성 여부는 pending 재확인 항목 참조",
-      "threshold": "분기 IPO+SPAC 건수 역사 상위 20%"
+      "threshold": "분기 IPO+SPAC 건수 역사 상위 20%",
+      "method": "기준 분포 미보유 — 직전 판정 유지(미결 항목 참조)"
     }
   },
   "signals": {
