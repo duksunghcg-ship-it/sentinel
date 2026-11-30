@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: '30 20 * * *'
   workflow_dispatch:
+  push:                       # 주간 브리핑이 비정량 관측값을 올리면 바로 판정·산출
+    branches: [main]
+    paths: ['state/nonquant_observed.json']
 permissions:
   contents: write
   issues: write
@@ -26,10 +29,14 @@ jobs:
       - name: 픽스처 회귀 (실패 시 중단)
         working-directory: engine
         run: python sentinel_fixture.py
+      - name: 비정량 코드 판정 (실패해도 직전 판정 유지)
+        continue-on-error: true
+        run: python engine/nonquant_compute.py --state state --ref ssot/ref --cache cache
       - name: 엔진 실행 → state 갱신 → 알림 판정
         id: run
         run: python engine/run_sentinel.py --out state --cache cache
       - name: 예측 수집·채점 (실패해도 판정 산출을 막지 않음)
+        if: ${{ github.event_name != 'push' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,7 +54,7 @@ jobs:
         run: |
           git config user.name  sentinel-bot
           git config user.email sentinel-bot@users.noreply.github.com
-          git add state cache
+          git add state cache ssot/ref
           [ -d forecast ] && git add forecast
           git diff --cached --quiet || git commit -m "sentinel: $(date +%F) 산출"
           git pull --rebase --autostash origin main || true
