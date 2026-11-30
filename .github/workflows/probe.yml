@@ -1,0 +1,22 @@
+name: probe-nonquant
+on:
+  push:
+    branches: [weekly-v7]
+    paths: ['probe/probe.py', '.github/workflows/probe.yml']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install openpyxl
+      - run: python probe/probe.py
+      - run: |
+          git config user.name sentinel-bot
+          git config user.email sentinel-bot@users.noreply.github.com
+          git add probe/result.txt
+          git commit -m "probe: 결과" && git push
