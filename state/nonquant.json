@@ -1,33 +1,33 @@
 {
   "_설명": "비정량 신호의 현행 판정. S1·S2·S3은 engine/nonquant_compute.py 가 임계표 §1-2 규칙으로 판정하고, 값은 주간 브리핑이 state/nonquant_observed.json 에 남긴 관측값을 쓴다. S5와 pending은 사람이 PR로 고친다. state = active | inactive | carry | manual_missing",
-  "as_of": "2026-12-04",
+  "as_of": "2026-12-05",
   "signals": {
     "S1": {
       "state": "active",
       "value": 38.21,
       "as_of": "2026-11-23",
       "source": "multpl.com",
-      "note": "코드 판정 2026-12-04",
+      "note": "코드 판정 2026-12-05",
       "threshold": "CAPE 역사 백분위 >80%ile (현 41.84는 직전 41.41(약 97%ile)보다 높음, 역사 최고 44.19)",
       "stale": false,
       "cut": 23.06,
       "pct_rank": 97.7,
       "headroom_pct": 39.6,
       "method": "월간 1751개월 분포 80백분위 23.06 대비(현재 97.7백분위)",
-      "judged_at": "2026-12-03T20:39:26+00:00"
+      "judged_at": "2026-12-05T02:35:26+00:00"
     },
     "S2": {
       "state": "active",
       "value": 220.5,
       "as_of": "2026-11-27",
       "source": "GuruFocus",
-      "note": "코드 판정 2026-12-04. KR 버핏지표는 참고치(카운트 미산입)",
+      "note": "코드 판정 2026-12-05. KR 버핏지표는 참고치(카운트 미산입)",
       "threshold": "US >150% (KR 분리, 카운트 미산입)",
       "stale": false,
       "cut": 150,
       "headroom_pct": 32.0,
       "method": "고정 임계 150% 대비",
-      "judged_at": "2026-12-03T20:39:26+00:00"
+      "judged_at": "2026-12-05T02:35:26+00:00"
     },
     "S3": {
       "state": "active",
