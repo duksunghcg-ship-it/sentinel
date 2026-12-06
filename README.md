@@ -1,8 +1,8 @@
 # sentinel
 Master Strategist 체계의 Sentinel 8신호 자동 산출 저장소.
 
-- `engine/` 계산 엔진(v1.4, 판정 로직 무변경)·픽스처·실행기
-- `state/latest.json` 최신 판정 (주간 브리핑의 유일한 입력) · `state/history.csv` 일자별 판정 누적 · `state/nonquant.json` 비정량 신호 판정(S1·S2·S3은 `engine/nonquant_compute.py`가 코드 판정, S5·미결은 사람이 PR로 갱신) · `state/nonquant_observed.json` 비정량 관측값(자동 실행이 Exa로 읽어 기록, `EXA_API_KEY` 필요) · `state/weekly_view.txt` 주간 브리핑용 최신 표
+- `engine/` 계산 엔진(v1.5, 2026-09-28 개정)·픽스처·실행기
+- `state/latest.json` 최신 판정 (주간 브리핑의 유일한 입력) · `state/history.csv` 일자별 판정 누적 · `state/nonquant.json` 비정량 신호 판정(S1·S2·S3은 `engine/nonquant_compute.py`가 코드 판정, S5 판정과 미결 문구는 MS 세션이 직접 커밋, 엔진·임계표는 PR로만) · `state/nonquant_observed.json` 비정량 관측값(자동 실행이 Exa로 읽어 기록, `EXA_API_KEY` 필요) · `state/weekly_view.txt` 주간 브리핑용 최신 표
 - `ssot/ref/` 비정량 판정용 기준 분포(CAPE 월간, FINRA 신용잔고) · `engine/weekly_view.py` 주간 브리핑용 표 생성(읽기 전용) · `briefings/weekly/` 일요일 표 스냅숏(전주 대조용)
 - `cache/` 시계열 방어선(1차 취득 성공 시 자동 갱신)
 - `ssot/SSOT.md` 임계표 정본
