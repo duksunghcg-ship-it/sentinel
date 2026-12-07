@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-06",
+  "as_of": "2026-12-07",
   "engine_version": "v1.5",
   "since_used": "2026-09-29",
   "count": 4,
@@ -13,34 +13,34 @@
     "S7": false,
     "S8": false
   },
-  "nonquant_as_of": "2026-12-06",
+  "nonquant_as_of": "2026-12-07",
   "nonquant": {
     "S1": {
       "state": "active",
       "value": 38.21,
       "as_of": "2026-11-23",
       "source": "multpl.com",
-      "note": "코드 판정 2026-12-06",
+      "note": "코드 판정 2026-12-07",
       "threshold": "CAPE 역사 백분위 >80%ile (현 41.84는 직전 41.41(약 97%ile)보다 높음, 역사 최고 44.19)",
       "stale": false,
       "cut": 23.06,
       "pct_rank": 97.7,
       "headroom_pct": 39.6,
       "method": "월간 1751개월 분포 80백분위 23.06 대비(현재 97.7백분위)",
-      "judged_at": "2026-12-06T01:50:26+00:00"
+      "judged_at": "2026-12-07T01:58:26+00:00"
     },
     "S2": {
       "state": "active",
       "value": 220.5,
       "as_of": "2026-11-27",
       "source": "GuruFocus",
-      "note": "코드 판정 2026-12-06. KR 버핏지표는 참고치(카운트 미산입)",
+      "note": "코드 판정 2026-12-07. KR 버핏지표는 참고치(카운트 미산입)",
       "threshold": "US >150% (KR 분리, 카운트 미산입)",
       "stale": false,
       "cut": 150,
       "headroom_pct": 32.0,
       "method": "고정 임계 150% 대비",
-      "judged_at": "2026-12-06T01:50:26+00:00"
+      "judged_at": "2026-12-07T01:58:26+00:00"
     },
     "S3": {
       "state": "active",
@@ -103,8 +103,8 @@
     "S8_DXY_LVL": {
       "value": 123.9881,
       "as_of": "2026-11-27",
-      "cut_on": 126.621,
-      "cut_off": 123.6558,
+      "cut_on": 126.6233,
+      "cut_off": 123.6572,
       "state": "inactive",
       "since": "2025-04-15",
       "headroom_pct": 2.1,
@@ -132,7 +132,7 @@
     "VIXCLS: CBOE VIX_History 취득 성공 [1차] 최신 2026-12-04",
     "BAMLH0A0HYM2: FRED API 취득 성공 [1차] 최신 2026-12-03",
     "DTWEXBGS: Fed H.10 JRXWTFB_N.B 취득 성공 [1차] 최신 2026-11-27",
-    "CBOE_TOTALPC: 원시 누적 1237관측, 이번 실행 추가 1건(시도 1)",
+    "CBOE_TOTALPC: 원시 누적 1237관측, 이번 실행 추가 0건(시도 1)",
     "CBOE_TOTALPC_MA20: CBOE daily P/C (MA20) 취득 성공 [1차] 최신 2026-12-04"
   ],
   "primary_ok": {
