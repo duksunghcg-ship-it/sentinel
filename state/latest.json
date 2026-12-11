@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-10",
+  "as_of": "2026-12-11",
   "engine_version": "v1.5",
   "since_used": "2026-09-29",
   "count": 4,
@@ -13,34 +13,34 @@
     "S7": false,
     "S8": false
   },
-  "nonquant_as_of": "2026-12-10",
+  "nonquant_as_of": "2026-12-11",
   "nonquant": {
     "S1": {
       "state": "active",
       "value": 38.21,
       "as_of": "2026-11-23",
       "source": "multpl.com",
-      "note": "코드 판정 2026-12-10",
+      "note": "코드 판정 2026-12-11",
       "threshold": "CAPE 역사 백분위 >80%ile (현 41.84는 직전 41.41(약 97%ile)보다 높음, 역사 최고 44.19)",
       "stale": true,
       "cut": 23.06,
       "pct_rank": 97.7,
       "headroom_pct": 39.6,
       "method": "월간 1751개월 분포 80백분위 23.06 대비(현재 97.7백분위)",
-      "judged_at": "2026-12-10T08:58:00+00:00"
+      "judged_at": "2026-12-11T10:31:00+00:00"
     },
     "S2": {
       "state": "active",
       "value": 220.5,
       "as_of": "2026-11-27",
       "source": "GuruFocus",
-      "note": "코드 판정 2026-12-10. KR 버핏지표는 참고치(카운트 미산입)",
+      "note": "코드 판정 2026-12-11. KR 버핏지표는 참고치(카운트 미산입)",
       "threshold": "US >150% (KR 분리, 카운트 미산입)",
       "stale": false,
       "cut": 150,
       "headroom_pct": 32.0,
       "method": "고정 임계 150% 대비",
-      "judged_at": "2026-12-10T08:58:00+00:00"
+      "judged_at": "2026-12-11T10:31:00+00:00"
     },
     "S3": {
       "state": "active",
@@ -68,43 +68,43 @@
   },
   "signals": {
     "S4_VIX_LOW": {
-      "value": 20.73,
-      "as_of": "2026-12-09",
+      "value": 26.23,
+      "as_of": "2026-12-10",
       "cut_on": 14.917,
       "cut_off": 15.54,
       "state": "inactive",
       "since": "2026-10-01",
-      "headroom_pct": 28.0,
+      "headroom_pct": 43.1,
       "tier": "1차",
       "source": "CBOE VIX_History"
     },
     "S4_VIX_HIGH": {
-      "value": 20.73,
-      "as_of": "2026-12-09",
-      "cut_on": 24.323,
-      "cut_off": 20.702,
+      "value": 26.23,
+      "as_of": "2026-12-10",
+      "cut_on": 24.546,
+      "cut_off": 20.784,
       "state": "inactive",
       "since": "2026-12-04",
-      "headroom_pct": 17.3,
+      "headroom_pct": 6.4,
       "tier": "1차",
       "source": "CBOE VIX_History"
     },
     "S7_HY_OAS": {
-      "value": 3.6,
-      "as_of": "2026-12-08",
+      "value": 3.65,
+      "as_of": "2026-12-09",
       "cut_on": 2.69,
       "cut_off": 2.76,
       "state": "inactive",
       "since": "2026-09-29",
-      "headroom_pct": 25.3,
+      "headroom_pct": 26.3,
       "tier": "1차",
       "source": "FRED API"
     },
     "S8_DXY_LVL": {
       "value": 124.5892,
       "as_of": "2026-12-04",
-      "cut_on": 126.6139,
-      "cut_off": 123.7766,
+      "cut_on": 126.6163,
+      "cut_off": 123.7768,
       "state": "inactive",
       "since": "2025-04-15",
       "headroom_pct": 1.6,
@@ -117,23 +117,23 @@
       "expires": null
     },
     "S6_PC_LOW": {
-      "value": 0.93,
-      "as_of": "2026-12-09",
+      "value": 0.9255,
+      "as_of": "2026-12-10",
       "cut_on": 0.8213,
       "cut_off": 0.8301,
       "state": "inactive",
       "since": "2026-06-18",
-      "headroom_pct": 11.7,
+      "headroom_pct": 11.3,
       "tier": "1차",
       "source": "CBOE daily P/C (MA20)"
     }
   },
   "fetch_log": [
-    "VIXCLS: CBOE VIX_History 취득 성공 [1차] 최신 2026-12-09",
-    "BAMLH0A0HYM2: FRED API 취득 성공 [1차] 최신 2026-12-08",
+    "VIXCLS: CBOE VIX_History 취득 성공 [1차] 최신 2026-12-10",
+    "BAMLH0A0HYM2: FRED API 취득 성공 [1차] 최신 2026-12-09",
     "DTWEXBGS: Fed H.10 JRXWTFB_N.B 취득 성공 [1차] 최신 2026-12-04",
-    "CBOE_TOTALPC: 원시 누적 1240관측, 이번 실행 추가 1건(시도 2)",
-    "CBOE_TOTALPC_MA20: CBOE daily P/C (MA20) 취득 성공 [1차] 최신 2026-12-09"
+    "CBOE_TOTALPC: 원시 누적 1241관측, 이번 실행 추가 1건(시도 2)",
+    "CBOE_TOTALPC_MA20: CBOE daily P/C (MA20) 취득 성공 [1차] 최신 2026-12-10"
   ],
   "primary_ok": {
     "VIXCLS": true,
