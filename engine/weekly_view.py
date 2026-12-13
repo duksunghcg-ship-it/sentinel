@@ -179,7 +179,9 @@ def main():
         age = (date.fromisoformat(today) - date.fromisoformat(fs["at"])).days
         if age > 3:
             warns.append(f"비정량 자동 읽기 마지막 실행 {fs['at']}({age}일 전)")
-        if fs.get("missing"):
+        if fs.get("reason"):
+            warns.append(f"비정량 자동 읽기 안 됨 — {fs['reason']}")
+        elif fs.get("missing"):
             warns.append(f"비정량 자동 읽기 실패: {', '.join(fs['missing'])}")
         if fs.get("rejected"):
             warns.append(f"비정량 관측값 거부(사람 확인 필요): {fs['rejected'][:120]}")

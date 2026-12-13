@@ -3,9 +3,9 @@ on:
   schedule:
     - cron: '30 20 * * *'
   workflow_dispatch:
-  push:                       # 주간 브리핑이 비정량 관측값을 올리면 바로 판정·산출
-    branches: [main]
-    paths: ['state/nonquant_observed.json']
+  push:                       # 비정량 관측값이 올라오거나 데일리 브리핑이 발행분을 올리면(월~토 07:55경) 바로 판정·산출
+    branches: [main]            # 예약(05:30)은 GitHub 쪽 지연으로 4~24시간 늦게 돌던 날이 많아(2026-11-17~12-13 실측) 보조로 둠
+    paths: ['state/nonquant_observed.json', 'briefings/*.md']
 permissions:
   contents: write
   issues: write
@@ -40,13 +40,15 @@ jobs:
       - name: 엔진 실행 → state 갱신 → 알림 판정
         id: run
         run: python engine/run_sentinel.py --out state --cache cache
-      - name: 주간 브리핑용 표 스냅숏 (일요일은 보관본 추가)
+      - name: 주간 브리핑용 표 스냅숏 (일요일은 보관본 추가, 일요일 실행이 월요일로 밀리면 월요일 첫 실행이 대신 남김)
         continue-on-error: true
         run: |
           python engine/weekly_view.py > state/weekly_view.txt
-          if [ "$(date +%u)" = "7" ]; then mkdir -p briefings/weekly && cp state/weekly_view.txt "briefings/weekly/$(date +%F).txt"; fi
-      - name: 예측 수집·채점 (실패해도 판정 산출을 막지 않음)
-        if: ${{ github.event_name != 'push' }}
+          DOW=$(date +%u); SUN=$(date -d "-$((DOW % 7)) days" +%F)
+          if [ "$DOW" = "7" ] || { [ "$DOW" = "1" ] && [ ! -f "briefings/weekly/$SUN.txt" ]; }; then
+            mkdir -p briefings/weekly && cp state/weekly_view.txt "briefings/weekly/$SUN.txt"
+          fi
+      - name: 예측 수집·채점 (실패해도 판정 산출을 막지 않음. 수집·채점은 몇 번 돌아도 결과가 같음)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

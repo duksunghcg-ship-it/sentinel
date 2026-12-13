@@ -73,7 +73,9 @@ def write_rows(path, cols, rows):
 def git_added_at(path):
     """파일이 처음 커밋된 시각(UTC ISO). 확인할 수 없으면 빈 문자열."""
     try:
-        out = subprocess.run(["git", "log", "--diff-filter=A", "--follow", "--format=%ct", "--", path],
+        # --follow 를 쓰지 않는다: 내용이 80% 비슷한 다음 날 파일을 전날 파일의 복사로 보고 전날 등록 시각을
+        # 돌려준 사례가 있음(2026-12-10 예측이 12-09 07:57로 기록, 2026-12-14 확인). 받은함 파일은 이름을 바꾸지 않음.
+        out = subprocess.run(["git", "log", "--diff-filter=A", "--format=%ct", "--", path],
                              capture_output=True, text=True, timeout=30)
         ts = [int(x) for x in out.stdout.split() if x.strip().isdigit()]
         if not ts:
