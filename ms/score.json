@@ -1,0 +1,14 @@
+{
+ "n_total": 1,
+ "n_open": 1,
+ "n_resolved": 0,
+ "n_error": 0,
+ "n_retro": 1,
+ "brier": null,
+ "brier_vs_clim_ms": null,
+ "brier_vs_clim_clim": null,
+ "skill_vs_clim": null,
+ "coin": 0.25,
+ "updated": "2026-12-15T00:43:26+09:00",
+ "card_line": "판단 채점: 원장 1건, 확정 0건(진행 1건)"
+}

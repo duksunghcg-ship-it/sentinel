@@ -1,0 +1,2 @@
+id,recorded,registered_at,reg,kind,symbol,threshold,peak,deadline,prob,clim_p,clim_n,status,outcome,resolved_on,brier,clim_brier,last_date,last_close,progress,error
+MS-20261211-1,2026-12-11,2026-12-15T00:33:03+09:00,소급,drawdown,^GSPC,20,7818.9300,2027-12-31,55,0.293,2263,진행,,,,,2026-12-11,7066.1699,"고점 7,818.93 대비 -9.6%(조건 −20%)",
