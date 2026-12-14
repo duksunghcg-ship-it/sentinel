@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ms_calls_score.py v1.0 (2026-12-15) — Master Strategist 판단 원장 자동 채점
+ms_calls_score.py v1.1 (2026-12-15) — Master Strategist 판단 원장 자동 채점
 
 목적  MS가 낸 확률 판단(「S&P500이 2027-06-30까지 고점 대비 20% 이상 빠질 확률 25%」 같은 것)이
       맞았는지를 사람 손 없이 채점한다. 잔고 화면이 없어도 돈다.
 입력  ms/calls.csv      판단 원장(세션이 행 추가만 함. 형식은 ms/README.md)
-시세  Yahoo Finance v8/finance/chart(1950년부터 일봉 종가), 기호가 「FRED:」로 시작하면 FRED fredgraph CSV.
+시세  Yahoo Finance v8/finance/chart(1950년부터 일봉 종가). 기호가 「FRED:」로 시작하면 FRED API(비밀값 FRED_API_KEY,
+      판정 산출과 같은 경로), 실패하면 저장소 cache/cache_<계열>.csv(판정 산출이 1차 취득분만 저장).
+      FRED 웹 호스트(fredgraph)는 자동 실행 환경에서 상시 차단(sentinel_compute v1.3 실측)이라 쓰지 않는다.
 출력  ms/scores.csv     판단 1건당 1행, 매 실행 시 전량 재생성
       ms/score.json     요약(월간 실행과 시작 점검이 읽음)
       ms/SCOREBOARD.md  사람이 읽는 성적표
 채점  브라이어 점수 = (확률 − 결과)². 비교 기준은 두 가지:
       동전(0.25)과 역사 빈도(같은 사건이 기록일 이전 전체 역사에서 같은 기간 안에 일어난 비율.
       기록일 이전 자료만 쓰므로 판단 시점에 알 수 있던 기준임). 기준보다 낮아야 판단이 값을 더한 것이다.
+      기록일 이전 자료가 10년이 안 되면(예: FRED 신용 스프레드는 최근 3년만 제공) 한 국면의 겹치는 표본이라 내지 않는다.
+v1.1 FRED 예비 경로를 차단된 웹 호스트에서 저장소 캐시로 바꾸고, 10년 미만 자료의 역사 빈도를 내지 않음.
 사건  drawdown  기록일 뒤 종가가 「고점」 대비 threshold% 이상 하락(고점 = peak 칸, 비우면 기록일까지의 최고 종가.
                 기록일 뒤 새 고점이 나면 그 고점 기준). 일어나면 그날 확정, 마감일까지 없으면 0.
       above     기록일 뒤 마감일까지 종가가 threshold 이상인 날이 있음
@@ -24,7 +28,6 @@ ms_calls_score.py v1.0 (2026-12-15) — Master Strategist 판단 원장 자동 �
 import argparse
 import bisect
 import csv
-import io
 import json
 import os
 import subprocess
@@ -43,6 +46,8 @@ SCORE_COLS = ["id", "recorded", "registered_at", "reg", "kind", "symbol", "thres
               "progress", "error"]
 CLIM_BAND = 0.025      # drawdown 역사 빈도: 기록일의 고점 대비 거리 ±2.5%p 안의 날만 표본으로 씀
 MIN_CLIM_N = 200       # 역사 표본이 이보다 적으면 역사 빈도를 내지 않음
+MIN_CLIM_YEARS = 10    # 기록일 이전 자료가 이보다 짧으면 역사 빈도를 내지 않음(한 국면만 담긴 표본)
+CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cache")
 TRADING_PER_CAL = 252 / 365.25
 FETCH_RETRY = 3
 SETTLE_GRACE_SEC = 3600
@@ -82,28 +87,35 @@ def fetch_yahoo(symbol):
 
 
 def fetch_fred(series):
-    """FRED 계열. 비밀값 FRED_API_KEY가 있으면 공식 API(판정 산출과 같은 경로), 없으면 공개 CSV."""
+    """FRED 계열. 1순위 FRED API(FRED_API_KEY), 2순위 저장소 캐시. 웹 호스트(fredgraph)는 쓰지 않는다."""
     key = os.environ.get("FRED_API_KEY", "").strip()
-    q = urllib.parse.quote(series)
-    url = (f"https://api.stlouisfed.org/fred/series/observations?series_id={q}&api_key={key}&file_type=json"
-           if key else f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={q}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    for i in range(FETCH_RETRY):
-        try:
-            with urllib.request.urlopen(req, timeout=40) as r:
-                body = r.read().decode("utf-8")
+    if key:
+        url = (f"https://api.stlouisfed.org/fred/series/observations?series_id={urllib.parse.quote(series)}"
+               f"&api_key={key}&file_type=json")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        for i in range(FETCH_RETRY):
+            try:
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    obs = json.loads(r.read().decode("utf-8"))["observations"]
+                out = {d(o["date"]): float(o["value"]) for o in obs if o.get("value") not in ("", ".", None)}
+                if out:
+                    return out
+            except Exception as e:  # noqa: BLE001
+                print(f"[ms] FRED API {series} 취득 실패({i + 1}/{FETCH_RETRY}): {str(e).replace(key, '***')}")
+    else:
+        print(f"[ms] FRED_API_KEY 없음 — {series}는 저장소 캐시로만 채점")
+    path = os.path.join(CACHE_DIR, f"cache_{series}.csv")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
             out = {}
-            if key:
-                for o in json.loads(body)["observations"]:
-                    if o["value"] not in ("", "."):
-                        out[d(o["date"])] = float(o["value"])
-            else:
-                for row in list(csv.reader(io.StringIO(body)))[1:]:
-                    if len(row) >= 2 and row[1] not in ("", "."):
-                        out[d(row[0])] = float(row[1])
+            for row in list(csv.reader(f))[1:]:
+                try:
+                    out[d(row[0])] = float(row[1])
+                except (ValueError, IndexError):
+                    continue
+        if out:
+            print(f"[ms] {series}: 저장소 캐시 사용(마지막 {max(out)})")
             return out
-        except Exception as e:  # noqa: BLE001
-            print(f"[ms] FRED {series} 취득 실패({i + 1}/{FETCH_RETRY}): {str(e).replace(key, '***') if key else e}")
     return None
 
 
@@ -150,7 +162,7 @@ def validate(r):
 
 def clim_drawdown(days, closes, rec, peak, pct, horizon_days):
     idx = bisect.bisect_right(days, rec)
-    if idx < 2:
+    if idx < 2 or (days[idx - 1] - days[0]).days < MIN_CLIM_YEARS * 365:
         return None, 0
     c0 = closes[idx - 1]
     d0 = c0 / peak - 1
@@ -183,7 +195,7 @@ def clim_drawdown(days, closes, rec, peak, pct, horizon_days):
 def clim_touch(days, closes, rec, ratio, horizon_days, kind):
     idx = bisect.bisect_right(days, rec)
     k = max(1, round(horizon_days * TRADING_PER_CAL))
-    if idx <= k + 1:
+    if idx <= k + 1 or (days[idx - 1] - days[0]).days < MIN_CLIM_YEARS * 365:
         return None, 0
     hit = n = 0
     if kind == "end_above":
