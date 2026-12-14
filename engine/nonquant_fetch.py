@@ -50,7 +50,7 @@ def parse_s3(text):
 
 
 def exa_contents(key):
-    body = json.dumps({"urls": list(URLS.values()), "text": {"maxCharacters": 6000}, "maxAgeHours": 24}).encode()
+    body = json.dumps({"urls": list(URLS.values()), "text": {"maxCharacters": 20000}, "maxAgeHours": 24}).encode()
     req = urllib.request.Request("https://api.exa.ai/contents", data=body, method="POST",
                                  headers={"x-api-key": key, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as r:
@@ -70,6 +70,9 @@ def main():
         key = os.environ.get("EXA_API_KEY")
         if not key:
             print("EXA_API_KEY 없음 — 비정량 자동 읽기 건너뜀(직전 관측값 유지)")
+            write_status(dict(at=today.isoformat(), got=[], missing=["S1", "S2", "S3"], rejected="",
+                              reason="저장소 비밀값 EXA_API_KEY 미등록(사용자 손 작업: Settings › Secrets and variables › Actions)"),
+                         a.dry_run)
             return 0
         resp = exa_contents(key)
     texts = {}

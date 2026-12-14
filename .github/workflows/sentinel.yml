@@ -3,9 +3,9 @@ on:
   schedule:
     - cron: '30 20 * * *'
   workflow_dispatch:
-  push:                       # 주간 브리핑이 비정량 관측값을 올리면 바로 판정·산출
-    branches: [main]
-    paths: ['state/nonquant_observed.json']
+  push:                       # 비정량 관측값이 올라오거나 데일리 브리핑이 발행분을 올리면(월~토 07:55경) 바로 판정·산출
+    branches: [main]            # 예약(05:30)은 GitHub 쪽 지연으로 4~24시간 늦게 돌던 날이 많아(2026-11-17~12-13 실측) 보조로 둠
+    paths: ['state/nonquant_observed.json', 'briefings/*.md']
 permissions:
   contents: write
   issues: write
@@ -26,27 +26,42 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 오늘 산출이 이미 있으면 예약 실행은 건너뜀(같은 날 이력 중복 방지, 아침 실행이 실패했으면 그대로 돎)
+        id: gate
+        run: |
+          A=$(python -c "import json;print(json.load(open('state/latest.json')).get('as_of',''))" 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$A" = "$(date +%F)" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"; echo "오늘($A) 산출이 이미 있어 예약 실행을 건너뜀"
+          fi
       - name: 픽스처 회귀 (실패 시 중단)
+        if: ${{ steps.gate.outputs.skip != '1' }}
         working-directory: engine
         run: python sentinel_fixture.py
       - name: 비정량 값 자동 읽기 (Exa, 키가 없으면 건너뜀)
+        if: ${{ steps.gate.outputs.skip != '1' }}
         continue-on-error: true
         env:
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
         run: python engine/nonquant_fetch.py
       - name: 비정량 코드 판정 (실패해도 직전 판정 유지)
+        if: ${{ steps.gate.outputs.skip != '1' }}
         continue-on-error: true
         run: python engine/nonquant_compute.py --state state --ref ssot/ref --cache cache
       - name: 엔진 실행 → state 갱신 → 알림 판정
+        if: ${{ steps.gate.outputs.skip != '1' }}
         id: run
         run: python engine/run_sentinel.py --out state --cache cache
-      - name: 주간 브리핑용 표 스냅숏 (일요일은 보관본 추가)
+      - name: 주간 브리핑용 표 스냅숏 (일요일은 보관본 추가, 일요일 실행이 월요일로 밀리면 월요일 첫 실행이 대신 남김)
+        if: ${{ steps.gate.outputs.skip != '1' }}
         continue-on-error: true
         run: |
           python engine/weekly_view.py > state/weekly_view.txt
-          if [ "$(date +%u)" = "7" ]; then mkdir -p briefings/weekly && cp state/weekly_view.txt "briefings/weekly/$(date +%F).txt"; fi
-      - name: 예측 수집·채점 (실패해도 판정 산출을 막지 않음)
-        if: ${{ github.event_name != 'push' }}
+          DOW=$(date +%u); SUN=$(date -d "-$((DOW % 7)) days" +%F)
+          if [ "$DOW" = "7" ] || { [ "$DOW" = "1" ] && [ ! -f "briefings/weekly/$SUN.txt" ]; }; then
+            mkdir -p briefings/weekly && cp state/weekly_view.txt "briefings/weekly/$SUN.txt"
+          fi
+      - name: 예측 수집·채점 (실패해도 판정 산출을 막지 않음. 수집·채점은 몇 번 돌아도 결과가 같음)
+        if: ${{ steps.gate.outputs.skip != '1' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,6 +76,7 @@ jobs:
           python engine/forecast_score.py --forecast forecast
 
       - name: 상태·캐시 커밋
+        if: ${{ steps.gate.outputs.skip != '1' }}
         run: |
           git config user.name  sentinel-bot
           git config user.email sentinel-bot@users.noreply.github.com
@@ -71,6 +87,7 @@ jobs:
           git pull --rebase --autostash origin main || true
           git push
       - name: 공개 Gist 미러
+        if: ${{ steps.gate.outputs.skip != '1' }}
         env:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ vars.GIST_ID }}
