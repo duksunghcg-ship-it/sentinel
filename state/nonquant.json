@@ -14,20 +14,20 @@
       "pct_rank": 97.7,
       "headroom_pct": 39.6,
       "method": "월간 1751개월 분포 80백분위 23.06 대비(현재 97.7백분위)",
-      "judged_at": "2026-12-15T15:02:27+00:00"
+      "judged_at": "2026-12-15T22:50:19+00:00"
     },
     "S2": {
       "state": "active",
-      "value": 213.8,
-      "as_of": "2026-12-11",
+      "value": 211.4,
+      "as_of": "2026-12-14",
       "source": "GuruFocus",
       "note": "코드 판정 2026-12-16. KR 버핏지표는 참고치(카운트 미산입)",
       "threshold": "US >150% (KR 분리, 카운트 미산입)",
       "stale": false,
       "cut": 150,
-      "headroom_pct": 29.8,
+      "headroom_pct": 29.0,
       "method": "고정 임계 150% 대비",
-      "judged_at": "2026-12-15T15:02:27+00:00"
+      "judged_at": "2026-12-15T22:50:19+00:00"
     },
     "S3": {
       "state": "active",
