@@ -1,6 +1,6 @@
 {
- "n_total": 1,
- "n_open": 1,
+ "n_total": 6,
+ "n_open": 6,
  "n_resolved": 0,
  "n_error": 0,
  "n_retro": 1,
@@ -9,6 +9,6 @@
  "brier_vs_clim_clim": null,
  "skill_vs_clim": null,
  "coin": 0.25,
- "updated": "2026-12-16T01:43:31+09:00",
- "card_line": "판단 채점: 원장 1건, 확정 0건(진행 1건)"
+ "updated": "2026-12-18T13:55:21+09:00",
+ "card_line": "판단 채점: 원장 6건, 확정 0건(진행 6건)"
 }
