@@ -352,12 +352,14 @@ def main():
     a = ap.parse_args()
     calls_path = os.path.join(a.dir, "calls.csv")
     with open(calls_path, encoding="utf-8") as f:
-        calls = [r for r in csv.DictReader(f) if (r.get("id") or "").strip()]
+        # 따옴표 밖 쉼표로 칸이 넘친 줄은 남는 값을 _extra에 모아 형식 오류로 처리한다(프로그램이 멈추지 않게).
+        calls = [r for r in csv.DictReader(f, restkey="_extra") if (r.get("id") or "").strip()]
     replaced = {r["replaces"].strip() for r in calls if (r.get("replaces") or "").strip()}
     now = datetime.now(KST)
     errors, rows, cache = [], [], {}
     seen = set()
     for r in calls:
+        extra = r.pop("_extra", None)
         r = {k: (v or "").strip() for k, v in r.items()}
         if r["id"] in seen:
             errors.append(f"{r['id']}: id 중복")
@@ -366,7 +368,9 @@ def main():
         if r["id"] in replaced:
             continue
         err = validate(r)
-        base = {c: r.get(c, "") for c in SCORE_COLS}
+        if extra and not err:
+            err = f"칸 수 초과({len(CALL_COLS) + len(extra)}칸). 쉼표가 든 칸은 큰따옴표로 감싸야 함"
+        base ={c: r.get(c, "") for c in SCORE_COLS}
         reg = registered_at(calls_path, r["id"])
         base["registered_at"] = reg
         if reg:
