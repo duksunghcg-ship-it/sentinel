@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-briefing_facts.py v1.0 (2026-12-14) — 데일리 브리핑 사실 수집기
+briefing_facts.py v1.1 (2026-12-23) — 데일리 브리핑 사실 수집기
 
 데일리 브리핑 세션이 글을 쓰기 전에 숫자, 일정, 원인 문단을 코드로 한 번에 모은다.
 2026-12-07~12 발행분 6회 모두 원인·일정 출처 4곳이 「옛 저장본」으로 실패했다. 원인은 출처가 아니라
 읽는 도구였다(무인 실행의 웹 읽기 권한 대기, Exa 본문 읽기의 오래된 캐시, 브라우저에서만 그려지는 일정 표).
 같은 출처를 코드로 직접 읽으면 당일 내용이 온다(2026-12-14 실측). 이 파일은 판정을 하지 않고 사실만 모은다.
+v1.1(2026-12-23): 경제 일정을 나스닥 API(12-18부터 응답 없음)에서 TE 지표별 일정표로 바꾸고(보조 ForexFactory),
+미국 주요 종목 등락·시간외 블록과 직전 발행분 연속 수집 실패 표시를 더했다.
 
 출력: 표준 출력에 사람이 읽는 블록, --json 경로가 있으면 같은 내용을 JSON으로.
 항목마다 출처와 기준 시각을 붙이고, 못 읽은 항목은 「확인 실패 — 경로, 사유」로 적고 계속한다.
 사용: python3 briefing_facts.py [--date YYYY-MM-DD] [--json out.json]
 """
-import argparse, calendar, csv, html, io, json, re, ssl, sys, time, urllib.request
+import argparse, calendar, csv, html, io, json, os, re, ssl, sys, time, urllib.parse, urllib.request
 import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
-VERSION = "briefing_facts v1.0"
+VERSION = "briefing_facts v1.1"
 KST, ET = ZoneInfo("Asia/Seoul"), ZoneInfo("America/New_York")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/126.0 Safari/537.36",
@@ -47,6 +49,7 @@ def jget(url, timeout=25):
 def fail(section, item, route, err):
     msg = f"{item} — 확인 실패 — {route}, {type(err).__name__} {str(err)[:70]}"
     OUT["failures"].append(msg)
+    OUT.setdefault("fail_sections", set()).add(section)
     print(f"  {msg}")
 
 
@@ -86,6 +89,10 @@ def yahoo_hist(sym, rng="1y"):
         seen[d] = c
     pts = sorted(seen.items())
     mt = dt.datetime.fromtimestamp(r["meta"]["regularMarketTime"], KST)
+    # 일봉 마지막 날 종가가 빈 값으로 올 때가 있다(2026-12-23 ^GSPC 12-22 실측). 정규장 시각이 마지막 행보다 늦으면 그 값을 붙인다
+    md = dt.datetime.fromtimestamp(r["meta"]["regularMarketTime"], tz).date()
+    if pts and md > pts[-1][0] and r["meta"].get("regularMarketPrice"):
+        pts.append((md, float(r["meta"]["regularMarketPrice"])))
     return pts, mt
 
 
@@ -195,6 +202,48 @@ def section_prices(d1):
     print(f"[마감일 확인] 코스피 {ks} {chk(ks)} · 미국 {us} {chk(us)}")
     OUT["sections"]["prices"] = res
     return res
+
+
+# ---------------------------------------------------------------- 2-1. 미국 주요 종목(검색 없이 등락률과 시간외)
+# v1.1: 12-15·16 발행분은 미국 종목 등락률을, 12-15·18 발행분은 장 마감 뒤 실적 반응(오라클·마이크론)을 검색 한도 때문에 싣지 못했다.
+WATCH = [("필라델피아 반도체지수", "^SOX"), ("엔비디아", "NVDA"), ("브로드컴", "AVGO"), ("AMD", "AMD"), ("마이크론", "MU"),
+         ("TSMC 미국예탁증권", "TSM"), ("애플", "AAPL"), ("마이크로소프트", "MSFT"), ("알파벳", "GOOGL"),
+         ("아마존", "AMZN"), ("메타", "META"), ("테슬라", "TSLA"), ("오라클", "ORCL")]
+
+
+def yahoo_session(sym):
+    """정규장 종가·전일 대비와 장 마감 뒤 마지막 체결가. 5분봉 1일치(장전·장후 포함) 한 번 호출."""
+    q = urllib.parse.quote(sym)
+    r = jget(f"https://query1.finance.yahoo.com/v8/finance/chart/{q}?range=1d&interval=5m&includePrePost=true")["chart"]["result"][0]
+    m = r["meta"]
+    tz = ZoneInfo(m.get("exchangeTimezoneName") or "America/New_York")
+    reg, prev, rt = float(m["regularMarketPrice"]), float(m["chartPreviousClose"]), m["regularMarketTime"]
+    post = None
+    for t, c in zip(r.get("timestamp") or [], (r["indicators"]["quote"][0].get("close") or [])):
+        if c is not None and t > rt:
+            post = (float(c), dt.datetime.fromtimestamp(t, tz))
+    return reg, prev, dt.datetime.fromtimestamp(rt, tz), post
+
+
+def section_watch(d1):
+    print("[주요 종목] 미국 정규장 종가와 전일 대비 · 시간외는 장 마감 뒤 마지막 체결(실적 반응 확인용) · Yahoo")
+    res = {}
+    with ThreadPoolExecutor(6) as ex:
+        fs = {sym: ex.submit(yahoo_session, sym) for _, sym in WATCH}
+    for name, sym in WATCH:
+        try:
+            reg, prev, rt, post = fs[sym].result()
+            line = f"{name}({sym.lstrip('^')}) | {reg:,.2f} | {pct(reg, prev):+.2f}%"
+            if post:
+                pp = pct(post[0], reg)
+                line += f" | 시간외 {pp:+.1f}%({post[1]:%H:%M} 미 동부)" + (" 큰 움직임" if abs(pp) >= 3 else "")
+            line += f" | 마감일 {rt:%m-%d}" + ("" if rt.date() == d1 else f" ⚠ D-1({d1:%m-%d}) 아님")
+            print("  " + line)
+            res[sym] = dict(name=name, close=reg, chg_pct=round(pct(reg, prev), 3), date=rt.date().isoformat(),
+                            post_pct=round(pct(post[0], reg), 2) if post else None)
+        except Exception as e:
+            fail("watch", name, f"Yahoo {sym}", e)
+    OUT["sections"]["watch"] = res
 
 
 # ---------------------------------------------------------------- 3. 수급
@@ -346,22 +395,21 @@ def section_fed(today):
     OUT["sections"]["fed"] = res
 
 
-# ---------------------------------------------------------------- 5. 경제 일정·컨센서스
-US_KEYS = {"CPI", "Core CPI", "PPI", "Core PPI", "Nonfarm Payrolls", "Unemployment Rate", "Average Hourly Earnings",
-           "Retail Sales", "Core Retail Sales", "GDP", "PCE Price index", "Core PCE Price Index", "PCE price index",
-           "ISM Manufacturing PMI", "ISM Non-Manufacturing PMI", "ISM Services PMI", "Fed Interest Rate Decision",
-           "FOMC Meeting Minutes", "Initial Jobless Claims", "Michigan Consumer Sentiment", "JOLTs Job Openings",
-           "JOLTS Job Openings", "Industrial Production", "Durable Goods Orders", "Personal Spending",
-           "Philadelphia Fed Manufacturing Index", "NY Empire State Manufacturing Index", "Building Permits",
-           "Housing Starts", "New Home Sales", "Existing Home Sales", "CB Consumer Confidence", "ADP Nonfarm Employment Change"}
-KR_KEYS = {"Interest Rate Decision", "CPI", "Exports", "Imports", "Trade Balance", "GDP", "Unemployment Rate",
-           "Industrial Production", "PPI", "Manufacturing PMI", "Retail Sales"}
-ANCHOR = {"Initial Jobless Claims": 3, "MBA Mortgage Applications": 2, "3-Month Bill Auction": 0}
-
-
-def nasdaq_day(q):
-    j = jget(f"https://api.nasdaq.com/api/calendar/economicevents?date={q:%Y-%m-%d}", timeout=40)
-    return (j.get("data") or {}).get("rows") or []
+# ---------------------------------------------------------------- 5. 경제 일정·컨센서스(Trading Economics 지표별 일정표)
+# v1.1(2026-12-23): 나스닥 경제 일정 API가 2026-12-18부터 이 실행 환경에서 응답하지 않아(www.nasdaq.com까지 연결 끊김·시간 초과,
+# 12-18~23 발행분 5회 일정 전체 실패) TE 지표 페이지의 일정표로 바꿨다. 일정표는 서버에서 그려져 코드로 읽히고(2026-12-23 실측)
+# 지표마다 날짜·GMT 시각·기준 기간·실제·직전·컨센서스를 준다. TE 자체 전망(TEForecast) 칸은 시장 컨센서스가 아니므로 싣지 않는다
+# (12-23 발행분이 연준 경제전망의 근원 PCE 3.4%를 11월 근원 PCE 컨센서스로 옮겨 적은 일. 실제 컨센서스 3.3%, 직전 3.3%).
+TE_CAL = [("미국", p) for p in (
+    "interest-rate", "inflation-cpi", "core-inflation-rate", "pce-price-index-annual-change",
+    "core-pce-price-index-annual-change", "core-pce-price-index-mom", "non-farm-payrolls", "unemployment-rate",
+    "adp-employment-change", "gdp-growth", "retail-sales", "business-confidence",
+    "jobless-claims", "producer-prices-change", "job-offers", "consumer-confidence", "durable-goods-orders")] + \
+    [("한국", p) for p in ("interest-rate", "inflation-cpi", "exports-yoy", "gdp-growth")]
+CC = {"미국": "united-states", "한국": "south-korea"}
+PREFIX = {"gdp-growth": "GDP Growth Rate "}          # 일정표의 항목명이 「QoQ Final」처럼 짧은 페이지
+# ISM 서비스업 PMI 페이지에는 일정표가 없어 뺐다(2026-12-23 확인). 그 주의 영향 높음 일정은 ForexFactory 보조가 덮는다.
+FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 
 
 def clean(v):
@@ -377,75 +425,74 @@ def parse_val(v):
     return x * {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}.get(m.group(2), 1)
 
 
-def section_calendar(today):
-    # 나스닥 경제 일정(원 출처 Investing). 조회 날짜 q의 결과는 미 동부 날짜 q-1의 일정으로 오는 것이 실측(2026-12-14).
-    # 요일이 고정된 일정(신규 실업수당 청구=목, MBA=수, 3개월 국채 입찰=월)으로 매번 다시 확인한다.
-    qs = [today + dt.timedelta(days=k) for k in range(-7, 8)]
-    with ThreadPoolExecutor(8) as ex:
-        fs = {q: ex.submit(nasdaq_day, q) for q in qs}
-    got, votes = {}, {0: 0, -1: 0}
-    for q, f in fs.items():
-        try:
-            got[q] = f.result()
-        except Exception as e:
-            fail("calendar", f"일정 {q}", "api.nasdaq.com", e)
-    for q, rows in got.items():
-        for r in rows:
-            wd = ANCHOR.get(r.get("eventName"))
-            if wd is not None and r.get("country") == "United States":
-                for off in (0, -1):
-                    if (q + dt.timedelta(days=off)).weekday() == wd:
-                        votes[off] += 1
-    off = -1 if votes[-1] >= votes[0] else 0
-    note = f"날짜 보정 {off}일(요일 고정 일정 일치 {votes[off]}건, 불일치 {votes[0 if off == -1 else -1]}건)"
-    events = []
-    for q, rows in sorted(got.items()):
-        etd = q + dt.timedelta(days=off)
-        seen = {}
-        for r in rows:
-            c, n = r.get("country"), (r.get("eventName") or "").strip()
-            if not ((c == "United States" and n in US_KEYS) or (c == "South Korea" and n in KR_KEYS)):
-                continue
-            hm = (r.get("gmt") or "").strip()
-            try:
-                hh, mm = [int(x) for x in hm.split(":")]
-                k = dt.datetime(etd.year, etd.month, etd.day, hh, mm, tzinfo=ET).astimezone(KST)
-            except Exception:
-                k = dt.datetime(etd.year, etd.month, etd.day, 0, 0, tzinfo=ET).astimezone(KST)
-                hm = ""
-            key = (c, n, hm)
-            seen[key] = seen.get(key, 0) + 1
-            events.append(dict(kst=k, has_time=bool(hm), country="미국" if c == "United States" else "한국",
-                               name=n, nth=seen[key], actual=clean(r.get("actual")),
-                               cons=clean(r.get("consensus")), prev=clean(r.get("previous"))))
-    groups = {}
-    for e in events:
-        groups.setdefault((e["country"], e["name"], e["kst"]), []).append(e)
-    for grp in groups.values():
-        if len(grp) < 2:
+def te_calendar(path):
+    """지표 페이지의 일정표(머리 칸 Calendar·GMT·Actual·Consensus)를 행 목록으로. 칸 순서: 날짜, 시각, 항목, 기간, 실제, 직전, 컨센서스, TE 전망."""
+    s = get(f"https://tradingeconomics.com/{path}")
+    for tb in re.findall(r"<table[^>]*>(.*?)</table>", s, re.S):
+        head = set(re.sub(r"<[^>]+>", " ", tb.split("</thead>")[0]).split())   # 머리 칸 태그가 어긋나 있어(<th>…</td>) 낱말로 본다
+        if not {"Calendar", "GMT", "Actual", "Previous", "Consensus"} <= head:
             continue
-        rep_v = lambda e: next((v for v in (e["prev"], e["cons"], e["actual"]) if v != "—"), "—")
-        pcts = [(e, abs(parse_val(rep_v(e)) or 0)) for e in grp if "%" in rep_v(e)]
-        for e in grp:
-            if rep_v(e) != "—" and "%" not in rep_v(e):
-                e["label"] = "수준"
-        if len(pcts) >= 2:
-            pcts.sort(key=lambda x: x[1])
-            pcts[0][0]["label"] = "전월·전분기비 추정"
-            for e, _ in pcts[1:]:
-                e["label"] = "전년비 추정"
-        elif len(pcts) == 1:
-            pcts[0][0]["label"] = "변화율"
-        for e in grp:
-            e["name"] += f" ({e.get('label') or str(e['nth']) + '번째'})"
-    now = dt.datetime.now(KST)
-    start_today = dt.datetime(today.year, today.month, today.day, tzinfo=KST)
-    past = [e for e in events if e["kst"] < start_today and e["kst"] >= start_today - dt.timedelta(days=7) and e["actual"] != "—"]
-    ahead = [e for e in events if e["kst"] >= start_today - dt.timedelta(hours=0) and e["kst"] < start_today + dt.timedelta(days=7)]
-    print(f"[일정] 앞으로 7일(한국시각) — 시각 | 나라 | 항목 | 컨센서스 | 직전 · 나스닥 경제 일정(원 출처 Investing), {note}")
+        rows = []
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", tb, re.S):
+            c = [html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x))).strip()
+                 for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+            if len(c) >= 8 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", c[0]):
+                rows.append(c[:8])
+        if rows:
+            return rows
+    raise ValueError("일정표 없음")
+
+
+def section_calendar(today, ref_now):
+    start = dt.datetime(today.year, today.month, today.day, tzinfo=KST)
+    with ThreadPoolExecutor(6) as ex:
+        fs = {(c, p): ex.submit(te_calendar, f"{CC[c]}/{p}") for c, p in TE_CAL}
+    events, seen, ok = [], set(), 0
+    for (ctry, p), f in fs.items():
+        try:
+            rows = f.result()
+            ok += 1
+        except Exception as e:
+            fail("calendar", f"일정 {ctry} {p}", f"tradingeconomics.com/{CC[ctry]}/{p}", e)
+            continue
+        for date, tm, name, ref, act, prev, cons, _tef in rows:
+            if p == "interest-rate" and not re.search(r"Decision|Minutes", name):
+                continue
+            name = PREFIX.get(p, "") + name
+            try:
+                k = dt.datetime.strptime(f"{date} {tm}", "%Y-%m-%d %I:%M %p").replace(tzinfo=dt.timezone.utc).astimezone(KST)
+                has_t = True
+            except ValueError:
+                k, has_t = dt.datetime.fromisoformat(date).replace(tzinfo=KST), False
+            if (ctry, name, k) in seen:
+                continue
+            seen.add((ctry, name, k))
+            events.append(dict(kst=k, has_time=has_t, country=ctry, name=name + (f" ({ref})" if ref else ""),
+                               actual=clean(act), cons=clean(cons), prev=clean(prev), src="TE"))
+    note = f"Trading Economics 지표별 일정표 {ok}/{len(TE_CAL)}개(GMT→한국시각, TE 자체 전망은 싣지 않음)"
+    extra = []
+    try:   # 보조: ForexFactory 이번 주 일정(실제치 없음). TE가 전부 실패하면 대신 쓰고, 아니면 TE 목록 밖 영향 높음 일정만 덧붙인다
+        times = {e["kst"] for e in events if e["country"] == "미국"}
+        for e in jget(FF_URL):
+            if e.get("country") != "USD" or e.get("impact") not in (("High", "Medium") if ok == 0 else ("High",)):
+                continue
+            k = dt.datetime.fromisoformat(e["date"]).astimezone(KST)
+            if ok and k in times:
+                continue
+            extra.append(dict(kst=k, has_time=True, country="미국", name=e.get("title", ""), actual="—",
+                              cons=clean(e.get("forecast")), prev=clean(e.get("previous")), src="FF"))
+        if ok == 0:
+            note += " · TE 전부 실패로 ForexFactory 이번 주 일정(실제치 없음)으로 대신함"
+    except Exception as e:
+        fail("calendar", "일정 보조", "ForexFactory 이번 주 일정", e)
+    past = [e for e in events if start - dt.timedelta(days=7) <= e["kst"] < ref_now and e["actual"] != "—"]
+    ahead = [e for e in events if start <= e["kst"] < start + dt.timedelta(days=7) and e["actual"] == "—"] + \
+            [e for e in extra if ref_now <= e["kst"] < start + dt.timedelta(days=7)]
+    print(f"[일정] 앞으로 7일(한국시각) — 시각 | 나라 | 항목 | 컨센서스 | 직전 · {note}")
     for e in sorted(ahead, key=lambda x: x["kst"]):
         t = f"{e['kst']:%m-%d}({WD[e['kst'].weekday()]}) {e['kst']:%H:%M}" if e["has_time"] else f"{e['kst']:%m-%d} 시각 미표기"
-        print(f"  {t} | {e['country']} | {e['name']} | {e['cons']} | {e['prev']}")
+        tail = "" if e["src"] == "TE" else " · ForexFactory(영향 높음, TE 목록 밖)"
+        print(f"  {t} | {e['country']} | {e['name']} | {e['cons']} | {e['prev']}{tail}")
     if not ahead:
         print("  (해당 일정 없음 또는 미수신)")
     print("[지난 7일 결과] 시각 | 나라 | 항목 | 실제 | 컨센서스 | 판정(수치 비교만, 좋고 나쁨은 해석하지 않음)")
@@ -453,7 +500,9 @@ def section_calendar(today):
         a, c = parse_val(e["actual"]), parse_val(e["cons"])
         j = "컨센서스 없음" if c is None or a is None else ("부합" if abs(a - c) < 1e-9 else ("상회" if a > c else "하회"))
         print(f"  {e['kst']:%m-%d}({WD[e['kst'].weekday()]}) {e['kst']:%H:%M} | {e['country']} | {e['name']} | {e['actual']} | {e['cons']} | {j}")
-    print("  주: 원 출처가 같은 이름으로 낸 여러 줄은 직전값 크기로 전월·전분기비/전년비/수준을 추정해 붙임(「추정」)")
+    if not past:
+        print("  (해당 결과 없음 또는 미수신)")
+    print("  주: 컨센서스는 시장 예상치만 싣는다. 「—」는 값 없음")
     OUT["sections"]["calendar"] = dict(note=note, ahead=[{**e, "kst": e["kst"].isoformat()} for e in ahead],
                                        past=[{**e, "kst": e["kst"].isoformat()} for e in past])
 
@@ -521,6 +570,30 @@ def section_oil_check(prices, te):
     OUT["sections"]["oil_check"] = out
 
 
+# ---------------------------------------------------------------- 연속 실패(직전 발행분 첫 줄)
+SEC_WORDS = {"calendar": "일정", "prices": "시세|종가|지수|금리|원/달러|유가", "watch": "종목", "flows": "수급",
+             "fed": "연준|FOMC|확률|금리 범위", "te": "원인|문단"}
+
+
+def failure_streak(today):
+    """오늘 실패한 구역이 직전 발행분 첫 줄 「수집 실패 …」에도 있었으면 연속 횟수를 센다. 저장소 밖에서 돌면 빈 값."""
+    words = "|".join(SEC_WORDS[k] for k in OUT.get("fail_sections", ()) if k in SEC_WORDS)
+    bdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "briefings")
+    if not os.path.isdir(bdir):
+        return ""
+    n, first, last = 0, None, ""
+    for f in sorted((x for x in os.listdir(bdir) if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", x)), reverse=True):
+        if f[:10] >= today.isoformat():
+            continue
+        with open(os.path.join(bdir, f), encoding="utf-8") as fh:
+            head = fh.readline()
+        m = re.search(r"수집 실패\s*(.*?)\s*/\s*검색", head)
+        if "수집기" not in head or not m or re.match(r"\(?\s*0\s*건", m.group(1)) or not (words and re.search(words, m.group(1))):
+            break
+        n, first, last = n + 1, f[:10], last or m.group(1).strip(" ()")
+    return f"직전 발행분 {n}회 연속 수집 실패에 이어짐({first}부터, 직전 기록: {last[:80]})" if n else ""
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -535,12 +608,15 @@ def main():
         print("일요일 — 발행 없음")
         return 0
     prices = section_prices(d1)
+    section_watch(d1)
     section_flows()
     section_fed(today)
-    section_calendar(today)
+    ref_now = now if not a.date else dt.datetime(today.year, today.month, today.day, 7, 45, tzinfo=KST)
+    section_calendar(today, ref_now)
     te = section_te(d1)
     section_oil_check(prices, te)
-    print("[실패 요약] " + (" / ".join(OUT["failures"]) if OUT["failures"] else "없음"))
+    st = failure_streak(today) if OUT["failures"] else ""
+    print("[실패 요약] " + (" / ".join(OUT["failures"]) if OUT["failures"] else "없음") + (f" · {st}" if st else ""))
     if a.json:
         OUT["generated_at"] = now.isoformat()
         with open(a.json, "w", encoding="utf-8") as f:
