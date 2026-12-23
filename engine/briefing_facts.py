@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-briefing_facts.py v1.1 (2026-12-23) — 데일리 브리핑 사실 수집기
+briefing_facts.py v1.2 (2026-12-24) — 데일리 브리핑 사실 수집기
 
 데일리 브리핑 세션이 글을 쓰기 전에 숫자, 일정, 원인 문단을 코드로 한 번에 모은다.
 2026-12-07~12 발행분 6회 모두 원인·일정 출처 4곳이 「옛 저장본」으로 실패했다. 원인은 출처가 아니라
@@ -9,6 +9,9 @@ briefing_facts.py v1.1 (2026-12-23) — 데일리 브리핑 사실 수집기
 같은 출처를 코드로 직접 읽으면 당일 내용이 온다(2026-12-14 실측). 이 파일은 판정을 하지 않고 사실만 모은다.
 v1.1(2026-12-23): 경제 일정을 나스닥 API(12-18부터 응답 없음)에서 TE 지표별 일정표로 바꾸고(보조 ForexFactory),
 미국 주요 종목 등락·시간외 블록과 직전 발행분 연속 수집 실패 표시를 더했다.
+v1.2(2026-12-24): Yahoo 일봉 중간 날짜가 빈 값이면(12-22) 지수 전일 대비가 이틀치로 계산되던 것을 고치고(한국 지수는 네이버 최근 10거래일,
+미국 지수는 세션 기준 직전 종가로 보정), 수급이 장 시작 전 오늘 날짜 빈 값이면 직전 거래일 값을 따로 읽게 했다.
+일정은 「발표 없음」과 「미수신」을 가르고, 7일 안 발표가 3건 미만이면 14일까지 덧붙인다.
 
 출력: 표준 출력에 사람이 읽는 블록, --json 경로가 있으면 같은 내용을 JSON으로.
 항목마다 출처와 기준 시각을 붙이고, 못 읽은 항목은 「확인 실패 — 경로, 사유」로 적고 계속한다.
@@ -19,7 +22,7 @@ import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
-VERSION = "briefing_facts v1.1"
+VERSION = "briefing_facts v1.2"
 KST, ET = ZoneInfo("Asia/Seoul"), ZoneInfo("America/New_York")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/126.0 Safari/537.36",
@@ -97,9 +100,26 @@ def yahoo_hist(sym, rng="1y"):
 
 
 def naver_index(idx):
-    rows = jget(f"https://m.stock.naver.com/api/index/{idx}/price?pageSize=2&page=1")
-    d = dt.date.fromisoformat(rows[0]["localTradedAt"][:10])
-    return d, num(rows[0]["closePrice"]), num(rows[1]["closePrice"])
+    """최근 10거래일 (날짜, 종가) — 거래소 종가. Yahoo 지수 일봉은 최근일·중간일이 빌 수 있어 이 구간을 덮어쓴다(v1.2)."""
+    rows = jget(f"https://m.stock.naver.com/api/index/{idx}/price?pageSize=10&page=1")
+    return sorted((dt.date.fromisoformat(r["localTradedAt"][:10]), num(r["closePrice"])) for r in rows)
+
+
+META_PREV = ("^GSPC", "^IXIC", "^DJI", "^VIX")   # 정규장이 있는 미국 지수만(선물·환율은 세션이 이어져 직전 종가 뜻이 다름)
+
+
+def yahoo_prev(sym):
+    """1일 범위 차트 머리의 직전 종가(chartPreviousClose)와 정규장 시각의 날짜. 일봉에 빈 날이 있어도 맞다(2026-12-24 실측)."""
+    m = jget(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1d&interval=1d")["chart"]["result"][0]["meta"]
+    tz = ZoneInfo(m.get("exchangeTimezoneName") or "America/New_York")
+    return dt.datetime.fromtimestamp(m["regularMarketTime"], tz).date(), float(m["chartPreviousClose"])
+
+
+def prev_weekday(d):
+    d -= dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
 
 
 def on_or_before(pts, day):
@@ -143,17 +163,29 @@ def section_prices(d1):
     with ThreadPoolExecutor(8) as ex:
         futs = {name: ex.submit(yahoo_hist, sym) for name, sym, _ in specs}
         nav = {name: ex.submit(naver_index, nidx) for name, _, nidx in specs if nidx}
+        mpv = {name: ex.submit(yahoo_prev, sym) for name, sym, _ in specs if sym in META_PREV}
     for name, sym, nidx in specs:
         try:
             pts, mt = futs[name].result()
             src = f"Yahoo {sym}, 시세 시각 {mt:%m-%d %H:%M} KST"
-            if nidx:   # 한국 지수 최신 종가는 네이버(Yahoo 지수 일봉은 최근일이 빌 수 있음)
+            if nidx:   # 한국 지수 최근 10거래일은 네이버 거래소 종가로 덮는다(Yahoo 일봉은 최근일·중간일이 빌 수 있음)
                 try:
-                    nd, nc, npv = nav[name].result()
-                    pts = [p for p in pts if p[0] < nd] + [(nd, nc)]
-                    src = f"네이버 지수 {nd:%m-%d} 종가, 기준선 Yahoo {sym}"
+                    npts = nav[name].result()
+                    keep = dict(p for p in pts if p[0] < npts[0][0])
+                    keep.update(dict(npts))
+                    pts = sorted(keep.items())
+                    src = f"네이버 지수 {npts[-1][0]:%m-%d} 종가(최근 10거래일), 기준선 Yahoo {sym}"
                 except Exception as e:
                     fail("prices", f"{name} 네이버", "m.stock.naver.com", e)
+            if name in mpv:   # 일봉 중간 날짜가 비면 직전 종가를 세션 기준값으로 채운다
+                try:
+                    md, mp = mpv[name].result()
+                    pw = prev_weekday(pts[-1][0])
+                    if md == pts[-1][0] and pts[-2][0] < pw and abs(mp - pts[-2][1]) > abs(pts[-2][1]) * 1e-4:
+                        pts = pts[:-1] + [(pw, mp), pts[-1]]
+                        src += f", {pw:%m-%d} 종가는 일봉이 비어 세션 기준값으로 채움"
+                except Exception as e:
+                    fail("prices", f"{name} 직전 종가 대조", f"Yahoo {sym} 1일 범위", e)
             d0, c0 = pts[-1]
             cp = pts[-2][1]
             w, m, y, pos = baseline(pts)
@@ -247,16 +279,31 @@ def section_watch(d1):
 
 
 # ---------------------------------------------------------------- 3. 수급
-def section_flows():
+def flows_empty(t):
+    return all(str(t.get(k, "0")).replace(",", "").lstrip("+-") in ("", "0")
+               for k in ("personalValue", "foreignValue", "institutionalValue"))
+
+
+def section_flows(d1):
     res = {}
     for idx, name in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
         try:
             j = jget(f"https://m.stock.naver.com/api/index/{idx}/integration")
             t, p = j.get("dealTrendInfo") or {}, j.get("programTrendInfo") or {}
+            note = ""
+            if flows_empty(t) or t.get("bizdate", "") > f"{d1:%Y%m%d}":
+                # 08시 무렵부터 통합 데이터가 오늘 날짜 빈 값으로 바뀐다(2026-12-24 실측). 직전 거래일(휴장이면 그 앞) 값을 날짜로 읽는다
+                day = d1
+                for _ in range(5):
+                    t = jget(f"https://m.stock.naver.com/api/index/{idx}/trend?bizdate={day:%Y%m%d}")
+                    if not flows_empty(t):
+                        break
+                    day = prev_weekday(day)
+                p, note = {}, " · 통합 데이터가 오늘 날짜 빈 값이라 직전 거래일 값을 따로 읽음(프로그램 합계 없음)"
             d = t.get("bizdate", "")
             line = (f"{name} {d[:4]}-{d[4:6]}-{d[6:]} 개인 {t.get('personalValue')} / 외국인 {t.get('foreignValue')} / "
-                    f"기관 {t.get('institutionalValue')} (억원) · 프로그램 합계 {p.get('indexTotalReal', '—')}")
-            print(f"[수급] {line} — 네이버 투자자별 동향(거래소 집계, 잠정·확정 표기 없음)")
+                    f"기관 {t.get('institutionalValue')} (억원) · 프로그램 합계 {p.get('indexTotalReal', '없음')}")
+            print(f"[수급] {line} — 네이버 투자자별 동향(거래소 집계, 잠정·확정 표기 없음){note}")
             res[name] = dict(t, program=p)
         except Exception as e:
             fail("flows", f"{name} 수급", "네이버 지수 통합 데이터", e)
@@ -488,13 +535,21 @@ def section_calendar(today, ref_now):
     past = [e for e in events if start - dt.timedelta(days=7) <= e["kst"] < ref_now and e["actual"] != "—"]
     ahead = [e for e in events if start <= e["kst"] < start + dt.timedelta(days=7) and e["actual"] == "—"] + \
             [e for e in extra if ref_now <= e["kst"] < start + dt.timedelta(days=7)]
+    later = []
+    if ok and len(ahead) < 3:   # 연말·연휴 주간처럼 7일 안 발표가 적으면 14일까지 덧붙인다
+        later = [e for e in events if start + dt.timedelta(days=7) <= e["kst"] < start + dt.timedelta(days=14) and e["actual"] == "—"]
     print(f"[일정] 앞으로 7일(한국시각) — 시각 | 나라 | 항목 | 컨센서스 | 직전 · {note}")
     for e in sorted(ahead, key=lambda x: x["kst"]):
         t = f"{e['kst']:%m-%d}({WD[e['kst'].weekday()]}) {e['kst']:%H:%M}" if e["has_time"] else f"{e['kst']:%m-%d} 시각 미표기"
         tail = "" if e["src"] == "TE" else " · ForexFactory(영향 높음, TE 목록 밖)"
         print(f"  {t} | {e['country']} | {e['name']} | {e['cons']} | {e['prev']}{tail}")
     if not ahead:
-        print("  (해당 일정 없음 또는 미수신)")
+        print(f"  (앞으로 7일 안에 이 지표들의 발표 없음 — {ok}/{len(TE_CAL)}개 지표 수신)" if ok else "  (일정 미수신 — 아래 실패 요약 참조)")
+    if later:
+        print("  7일 안 발표가 3건 미만이라 14일까지 덧붙임:")
+        for e in sorted(later, key=lambda x: x["kst"])[:6]:
+            t = f"{e['kst']:%m-%d}({WD[e['kst'].weekday()]}) {e['kst']:%H:%M}" if e["has_time"] else f"{e['kst']:%m-%d} 시각 미표기"
+            print(f"  {t} | {e['country']} | {e['name']} | {e['cons']} | {e['prev']} · 7일 밖")
     print("[지난 7일 결과] 시각 | 나라 | 항목 | 실제 | 컨센서스 | 판정(수치 비교만, 좋고 나쁨은 해석하지 않음)")
     for e in sorted(past, key=lambda x: x["kst"]):
         a, c = parse_val(e["actual"]), parse_val(e["cons"])
@@ -504,6 +559,7 @@ def section_calendar(today, ref_now):
         print("  (해당 결과 없음 또는 미수신)")
     print("  주: 컨센서스는 시장 예상치만 싣는다. 「—」는 값 없음")
     OUT["sections"]["calendar"] = dict(note=note, ahead=[{**e, "kst": e["kst"].isoformat()} for e in ahead],
+                                       later=[{**e, "kst": e["kst"].isoformat()} for e in later],
                                        past=[{**e, "kst": e["kst"].isoformat()} for e in past])
 
 
@@ -609,7 +665,7 @@ def main():
         return 0
     prices = section_prices(d1)
     section_watch(d1)
-    section_flows()
+    section_flows(d1)
     section_fed(today)
     ref_now = now if not a.date else dt.datetime(today.year, today.month, today.day, 7, 45, tzinfo=KST)
     section_calendar(today, ref_now)
