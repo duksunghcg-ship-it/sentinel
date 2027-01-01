@@ -1,14 +1,14 @@
 {
  "n_total": 8,
- "n_open": 8,
- "n_resolved": 0,
+ "n_open": 5,
+ "n_resolved": 3,
  "n_error": 0,
  "n_retro": 1,
- "brier": null,
- "brier_vs_clim_ms": null,
- "brier_vs_clim_clim": null,
- "skill_vs_clim": null,
+ "brier": 0.2223,
+ "brier_vs_clim_ms": 0.2223,
+ "brier_vs_clim_clim": 0.2363,
+ "skill_vs_clim": 0.059,
  "coin": 0.25,
- "updated": "2026-12-31T12:39:17+09:00",
- "card_line": "판단 채점: 원장 8건, 확정 0건(진행 8건)"
+ "updated": "2027-01-01T12:45:14+09:00",
+ "card_line": "판단 채점: 확정 3건 브라이어 0.222(동전 0.250, 같은 건의 역사 빈도 0.236), 진행 5건"
 }
